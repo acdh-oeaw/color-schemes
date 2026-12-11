@@ -1,0 +1,24 @@
+{
+	"$schema": "./node_modules/oxfmt/configuration_schema.json",
+	"endOfLine": "lf",
+	"ignorePatterns": [
+		"pnpm-lock.yaml",
+		"pnpm-workspace.yaml",
+		"**/*.mdx",
+		"/content/**",
+		"/public/**",
+		"apps/*/content/**",
+		"apps/*/public/**"
+	],
+	"printWidth": 100,
+	"proseWrap": "always",
+	"semi": true,
+	"singleQuote": false,
+	"sortImports": {},
+	"sortPackageJson": {
+		"sortScripts": true
+	},
+	"tabWidth": 2,
+	"trailingComma": "all",
+	"useTabs": true
+}
