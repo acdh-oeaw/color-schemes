@@ -1,0 +1,44 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"categories": {
+		"correctness": "error"
+	},
+	"env": {
+		"node": true
+	},
+	"ignorePatterns": [
+		"**/dist/**",
+		"**/.next/**",
+		"**/.content/**",
+		"**/out/**",
+		"**/coverage/**",
+		"**/next-env.d.ts",
+		"**/playwright-report/**",
+		"**/test-results/**",
+		"**/blob-report/**",
+		"apps/*/content/**",
+		"apps/*/public/**"
+	],
+	"options": {
+		"reportUnusedDisableDirectives": "error",
+		"typeAware": true
+	},
+	"overrides": [
+		{
+			"files": ["apps/**/*"],
+			"env": {
+				"browser": true
+			}
+		}
+	],
+	"plugins": ["jsx-a11y", "nextjs", "node", "react", "typescript"],
+	"rules": {
+		"jsx-a11y/no-redundant-roles": [
+			"error",
+			{
+				"ol": ["list"],
+				"ul": ["list"]
+			}
+		]
+	}
+}
