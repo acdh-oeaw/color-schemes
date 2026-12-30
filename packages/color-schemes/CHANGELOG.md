@@ -1,5 +1,13 @@
 # @acdh-oeaw/color-schemes
 
+## 0.2.1
+
+### Patch Changes
+
+- [#13](https://github.com/acdh-oeaw/color-schemes/pull/13)
+  [`d8c3421`](https://github.com/acdh-oeaw/color-schemes/commit/d8c3421f5513119ebb6f1288089cb8d9ffa10b89)
+  Thanks [@stefanprobst](https://github.com/stefanprobst)! - include readme in published package
+
 ## 0.2.0
 
 ### Minor Changes
