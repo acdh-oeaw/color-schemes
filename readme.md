@@ -1,10 +1,10 @@
 # color schemes
 
 script to manage dark / light mode in javascript. sets a data attribute on the root `html` element
-to indicate the currently active color scheme.
+when a user has chosen a color scheme. without the attribute, styles follow the system preference.
 
-stores the manually selected color scheme in `localstorage`, and falls back to reading system
-preference via media query.
+stores the chosen color scheme in `localstorage`. when access to `localstorage` is blocked, the
+choice applies until the page is reloaded.
 
 make sure to run the script before first paint to avoid flicker.
 
@@ -15,33 +15,24 @@ api:
 
 ### `get()`
 
-reads the currently active color scheme. returns a state object of this shape:
+returns the chosen color scheme: "light", "dark", or "system" when the user has not chosen a color
+scheme.
 
-```ts
-interface ColorSchemeState {
-	kind: "system" | "user";
-	colorScheme: "dark" | "light";
-}
-```
+### `set(colorScheme: "system" | "light" | "dark")`
 
-"system" means the user has not explicitly set a color scheme. the color scheme value then matches
-the system preference.
-
-### `set(colorScheme: "dark" | "light" | null)`
-
-sets the currently active color scheme. setting to "null" means falling back to system preference.
+sets the color scheme. "system" means following the system preference.
 
 ### `apply(document?: Document)`
 
-applies (or re-applies) the currently active color scheme as data attribute on the root `html`
-element. re-applying is necessary when client-side routers re-render the full document and don't
-re-execute inline scripts.
+applies (or re-applies) the color scheme as data attribute on the root `html` element. re-applying
+is necessary when client-side routers re-render the full document and don't re-execute inline
+scripts.
 
 ### `subscribe: (listener: () => void)`
 
-subscribes to any changes, which can be triggered by (i) the user setting an explicit color scheme,
-(ii) a different tab changing color scheme and writing to `localstorage`, or (iii) a user changing
-system settings.
+subscribes to any changes, which can be triggered by (i) the user choosing a color scheme, or (ii) a
+different tab changing color scheme and writing to `localstorage`. to react to changes of the system
+preference, use `matchMedia("(prefers-color-scheme: dark)")`.
 
 ## how to set up
 
@@ -56,68 +47,44 @@ system settings.
 add the following blocking script in `<head>`:
 
 ```tsx
-import {
-	type ColorScheme,
-	type ColorSchemeState,
-	createColorSchemeScript,
-} from "@acdh-oeaw/color-schemes";
+import { createColorSchemeScript } from "@acdh-oeaw/color-schemes";
 import type { ReactNode } from "react";
-
-const dataAttribute = "uiColorScheme";
-const localStorageKey = "ui-color-scheme";
 
 export function ColorSchemeScript(): ReactNode {
 	return (
 		<script
-			// eslint-disable-next-line @eslint-react/dom/no-dangerously-set-innerhtml
-			dangerouslySetInnerHTML={{
-				__html: `(${String(createColorSchemeScript)})("${dataAttribute}", "${localStorageKey}")`,
-			}}
+			dangerouslySetInnerHTML={{ __html: `(${String(createColorSchemeScript)})()` }}
 			id="color-scheme-script"
 		/>
 	);
 }
 ```
 
+the script changes the root `html` element before hydration, so add `suppressHydrationWarning` to
+it.
+
 a color scheme toggle can use `react`'s `useSyncExternalStore` to subscribe to the color scheme
 store:
 
 ```tsx
-import type { ColorScheme, ColorSchemeState } from "@acdh-oeaw/color-schemes";
+import type { ColorScheme } from "@acdh-oeaw/color-schemes";
 import { useSyncExternalStore } from "react";
 
-function subscribe(callback: () => void): () => void {
-	return window.__colorScheme.subscribe(callback);
+function subscribe(listener: () => void): () => void {
+	return window.__colorScheme.subscribe(listener);
 }
 
-function getSnapshot(): ColorSchemeState {
+function getSnapshot(): ColorScheme {
 	return window.__colorScheme.get();
 }
 
+/** The chosen color scheme is only known in the browser. */
 function getServerSnapshot(): null {
 	return null;
 }
 
-function setColorScheme(colorScheme: ColorScheme | null): void {
-	window.__colorScheme.set(colorScheme);
-}
-
-interface ClientColorSchemeState extends ColorSchemeState {
-	setColorScheme: (colorScheme: ColorScheme | null) => void;
-}
-
-interface ServerColorSchemeState {
-	kind: "server";
-}
-
-function useColorScheme(): ServerColorSchemeState | ClientColorSchemeState {
-	const state = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-
-	if (state == null) {
-		return { kind: "server" };
-	}
-
-	return { ...state, setColorScheme };
+function useColorScheme(): ColorScheme | null {
+	return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 ```
 
@@ -128,15 +95,9 @@ add the following blocking script in `<head>`:
 ```astro
 ---
 import { createColorSchemeScript } from "@acdh-oeaw/color-schemes";
-
-const dataAttribute = "uiColorScheme";
-const localStorageKey = "ui-color-scheme";
 ---
 
-<script
-	is:inline
-	set:html={`(${String(createColorSchemeScript)})("${dataAttribute}", "${localStorageKey}")`}
-/>
+<script is:inline set:html={`(${String(createColorSchemeScript)})()`} />
 
 <!-- This is necessary when using astro's `ClientRouter`. -->
 <script is:inline>
@@ -147,17 +108,47 @@ const localStorageKey = "ui-color-scheme";
 </script>
 ```
 
+## how to change attribute and storage key
+
+the attribute is `data-color-scheme`, and the storage key is `color-scheme`. to use different names,
+pass them to the script:
+
+```ts
+const script = `(${String(createColorSchemeScript)})("data-theme", "theme")`;
+```
+
 ## how to style
 
-use attribute selectors as styling hooks:
+follow the system preference by default, and use attribute selectors to override it. colors can be
+defined with `light-dark()`:
 
 ```css
-:root,
-[data-ui-color-scheme="light"] {
+:root {
+	color: light-dark(black, white);
+	color-scheme: light dark;
+}
+
+[data-color-scheme="light"] {
 	color-scheme: light;
 }
 
-[data-ui-color-scheme="dark"] {
+[data-color-scheme="dark"] {
 	color-scheme: dark;
+}
+```
+
+with `tailwindcss`, add a `dark` variant:
+
+```css
+@custom-variant dark {
+	&:where([data-color-scheme="dark"], [data-color-scheme="dark"] *) {
+		@slot;
+	}
+
+	@media (prefers-color-scheme: dark) {
+		&:where(:root:not([data-color-scheme]), :root:not([data-color-scheme]) *) {
+			@slot;
+		}
+	}
 }
 ```

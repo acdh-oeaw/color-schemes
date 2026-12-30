@@ -1,53 +1,87 @@
-export type ColorScheme = "dark" | "light";
+export type ColorScheme = "system" | "light" | "dark";
 
-export interface ColorSchemeState {
-	kind: "system" | "user";
-	colorScheme: ColorScheme;
+export interface ColorSchemeStore {
+	apply: (document?: Document) => void;
+	get: () => ColorScheme;
+	set: (colorScheme: ColorScheme) => void;
+	subscribe: (listener: () => void) => () => void;
 }
 
 declare global {
 	interface Window {
-		__colorScheme: {
-			apply: (document?: Document) => void;
-			get: () => ColorSchemeState;
-			set: (colorScheme: ColorScheme | null) => void;
-			subscribe: (listener: () => void) => () => void;
-		};
+		__colorScheme: ColorSchemeStore;
 	}
 }
 
-export function createColorSchemeScript(dataAttribute: string, storageKey: string): void {
-	const mediaQueryList = matchMedia("(prefers-color-scheme: dark)");
+/**
+ * Inlined into the document with `String()`, so it must only use its parameters and browser globals.
+ */
+export function createColorSchemeScript(
+	attribute: string = "data-color-scheme",
+	storageKey: string = "color-scheme",
+): void {
+	/** Also holds a choice which could not be stored, because access to `localStorage` is blocked. */
+	let state: ColorScheme = "system";
 
-	function getColorScheme(): ColorSchemeState {
+	const listeners = new Set<() => void>();
+
+	function read() {
 		try {
-			const colorScheme = localStorage.getItem(storageKey);
+			const value = localStorage.getItem(storageKey);
 
-			if (colorScheme === "dark" || colorScheme === "light") {
-				return { kind: "user", colorScheme };
-			}
+			state = value === "light" || value === "dark" ? value : "system";
 		} catch {
 			/** noop */
 		}
-
-		const colorScheme = mediaQueryList.matches ? "dark" : "light";
-
-		return { kind: "system", colorScheme };
 	}
 
-	function apply(document = window.document) {
-		document.documentElement.dataset[dataAttribute] = state.colorScheme;
+	function apply(document: Document = window.document) {
+		if (state === "system") {
+			document.documentElement.removeAttribute(attribute);
+		} else {
+			document.documentElement.setAttribute(attribute, state);
+		}
 	}
 
-	let state: ColorSchemeState = getColorScheme();
+	function update() {
+		/** Keeps elements with color transitions from animating while the color scheme changes. */
+		const element = document.createElement("style");
+		element.textContent = "*, *::before, *::after { transition: none !important; }";
+		document.head.append(element);
 
-	apply();
+		apply();
+
+		/** Applies the new color scheme while transitions are still disabled. */
+		getComputedStyle(document.documentElement).getPropertyValue("color-scheme");
+
+		requestAnimationFrame(() => {
+			element.remove();
+		});
+
+		for (const listener of listeners) {
+			listener();
+		}
+	}
 
 	function get() {
 		return state;
 	}
 
-	const listeners = new Set<() => void>();
+	function set(colorScheme: ColorScheme) {
+		state = colorScheme;
+
+		try {
+			if (colorScheme === "system") {
+				localStorage.removeItem(storageKey);
+			} else {
+				localStorage.setItem(storageKey, colorScheme);
+			}
+		} catch {
+			/** noop */
+		}
+
+		update();
+	}
 
 	function subscribe(listener: () => void) {
 		listeners.add(listener);
@@ -57,64 +91,16 @@ export function createColorSchemeScript(dataAttribute: string, storageKey: strin
 		};
 	}
 
-	function broadcast() {
-		for (const listener of listeners) {
-			listener();
-		}
-	}
-
-	function disableTransitions() {
-		const element = document.createElement("style");
-
-		element.append(
-			document.createTextNode("*, *::before, *::after { transition: none !important; }"),
-		);
-
-		document.head.append(element);
-
-		return function enableTransitions() {
-			window.requestAnimationFrame(() => {
-				element.remove();
-			});
-		};
-	}
-
-	function update() {
-		state = getColorScheme();
-		const enableTransitions = disableTransitions();
-		apply();
-		enableTransitions();
-	}
-
 	window.addEventListener("storage", (event) => {
-		if (event.key === storageKey && event.storageArea === window.localStorage) {
+		/** The key is `null` when the whole storage was cleared. */
+		if (event.key === storageKey || event.key === null) {
+			read();
 			update();
-			broadcast();
 		}
 	});
 
-	mediaQueryList.addEventListener("change", () => {
-		update();
-		broadcast();
-	});
+	read();
+	apply();
 
-	function set(colorScheme: ColorScheme | null) {
-		if (colorScheme == null) {
-			localStorage.removeItem(storageKey);
-		} else {
-			localStorage.setItem(storageKey, colorScheme);
-		}
-
-		update();
-		broadcast();
-	}
-
-	const store = {
-		apply,
-		get,
-		set,
-		subscribe,
-	};
-
-	window.__colorScheme = store;
+	window.__colorScheme = { apply, get, set, subscribe };
 }
