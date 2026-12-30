@@ -2,9 +2,6 @@ import "@/styles/index.css";
 import { createColorSchemeScript } from "@acdh-oeaw/color-schemes";
 import type { ReactNode } from "react";
 
-const dataAttribute = "uiColorScheme";
-const localStorageKey = "ui-color-scheme";
-
 interface RootLayoutProps extends LayoutProps<"/"> {}
 
 export default function RootLayout(props: Readonly<RootLayoutProps>): ReactNode {
@@ -13,11 +10,11 @@ export default function RootLayout(props: Readonly<RootLayoutProps>): ReactNode 
 	const locale = "en";
 
 	return (
-		<html lang={locale}>
+		<html lang={locale} suppressHydrationWarning={true}>
 			<head>
 				<script
 					dangerouslySetInnerHTML={{
-						__html: `(${String(createColorSchemeScript)})("${dataAttribute}", "${localStorageKey}")`,
+						__html: `(${String(createColorSchemeScript)})()`,
 					}}
 				/>
 			</head>
